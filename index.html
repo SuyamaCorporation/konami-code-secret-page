@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>コナミコード シークレット体験ツール</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #0a0010; color: #e0e0e0; font-family: 'Courier New', monospace; }
+  .panel { background: rgba(20,5,40,0.95); border: 1px solid #6d28d9; }
+  .key-display { background: rgba(109,40,217,0.2); border: 1px solid #6d28d9; border-radius: 6px; padding: 2px 8px; display: inline-block; font-size: 18px; min-width: 36px; text-align: center; }
+  .key-done { background: rgba(16,185,129,0.3); border-color: #10b981; }
+  .key-active { background: rgba(251,191,36,0.3); border-color: #fbbf24; animation: pulse 0.3s ease; }
+  .key-wrong { background: rgba(239,68,68,0.3); border-color: #ef4444; animation: shake 0.3s ease; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.2)} }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+  .confetti { position: fixed; top:-10px; animation: fall linear forwards; pointer-events:none; font-size:20px; z-index:9999; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); opacity:0; } }
+  .secret-flash { animation: flashBg 2s ease forwards; }
+  @keyframes flashBg { 0%{background:rgba(109,40,217,0.8)} 100%{background:transparent} }
+  #scoreTable { border-collapse: collapse; width: 100%; }
+  #scoreTable th, #scoreTable td { padding: 4px 10px; border-bottom: 1px solid #4c1d95; font-size: 12px; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+<h1 class="text-3xl font-bold text-purple-300 mb-1">コナミコード シークレット体験ツール</h1>
+<p class="text-gray-400 text-sm mb-6">チートコードを入力してシークレット発動！</p>
+
+<div id="overlay" class="fixed inset-0 bg-purple-900 opacity-0 pointer-events-none transition-opacity duration-500 z-50"></div>
+
+<div class="flex flex-col xl:flex-row gap-6 w-full max-w-5xl">
+  <!-- Main input area -->
+  <div class="panel rounded-2xl p-6 flex-1">
+    <div class="flex items-center gap-3 mb-4">
+      <span class="text-purple-400 font-bold">モード:</span>
+      <button id="modeNormal" class="px-3 py-1 rounded bg-purple-700 text-white text-sm active" tabindex="0" aria-label="練習モード">練習</button>
+      <button id="modeTimer" class="px-3 py-1 rounded bg-gray-700 text-white text-sm" tabindex="0" aria-label="タイムアタックモード">タイムアタック</button>
+    </div>
+
+    <div id="timerArea" class="hidden mb-3">
+      <div class="flex items-center gap-3">
+        <span class="text-yellow-300 font-bold text-xl" id="timerDisplay">5.0s</span>
+        <div class="flex-1 h-2 bg-gray-800 rounded-full overflow-hidden">
+          <div id="timerBar" class="h-full bg-yellow-400 transition-all" style="width:100%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mb-4">
+      <div class="text-xs text-gray-400 mb-2">選択中のコード:</div>
+      <select id="codeSelect" class="bg-purple-950 border border-purple-700 text-purple-200 rounded px-3 py-2 w-full text-sm" tabindex="0" aria-label="チートコード選択">
+        <option value="0">① コナミコード（↑↑↓↓←→←→BA）- 難易度★</option>
+        <option value="1">② イドコナミ（↓↓↑↑→←→←BA）- 難易度★★</option>
+        <option value="2">③ ファイターズコード（←→←→BA START）- 難易度★★</option>
+        <option value="3">④ スピードコード（→→→→→→→→）- 難易度★★★</option>
+        <option value="4">⑤ ファイナルコード（↑↓←→↑↓←→BA）- 難易度★★★★</option>
+        <option value="5">⑥ ULTRAコード（↑↑↑↓↓↓←←→→BA START）- 難易度★★★★★</option>
+      </select>
+    </div>
+
+    <div class="mb-6">
+      <div class="text-xs text-gray-400 mb-2">入力シーケンス:</div>
+      <div id="keySequenceDisplay" class="flex flex-wrap gap-2 min-h-[40px]"></div>
+    </div>
+
+    <div class="mb-4">
+      <div class="text-xs text-gray-400 mb-1">現在の入力状態:</div>
+      <div id="progressDisplay" class="flex flex-wrap gap-1 min-h-[36px]"></div>
+    </div>
+
+    <div id="messageArea" class="text-center text-lg font-bold py-3 rounded-xl" style="min-height:56px">
+      <span class="text-gray-500">キーボードでコードを入力してください</span>
+    </div>
+
+    <div class="mt-4 text-xs text-gray-500 text-center">
+      キーボード入力 | 方向キー / B=Zキー / A=Xキー / START=Enterキー
+    </div>
+  </div>
+
+  <!-- Score + info -->
+  <div class="panel rounded-2xl p-5 min-w-[260px] flex flex-col gap-4">
+    <div>
+      <div class="text-purple-400 font-bold mb-2">スコア（localStorage）</div>
+      <table id="scoreTable" aria-label="スコアランキング">
+        <thead><tr><th class="text-left text-purple-400">コード</th><th class="text-purple-400">成功</th><th class="text-purple-400">ベスト(s)</th></tr></thead>
+        <tbody id="scoreTbody"></tbody>
+      </table>
+      <button id="resetScoreBtn" class="mt-2 text-xs text-red-400 hover:text-red-200 underline" tabindex="0" aria-label="スコアリセット">スコアリセット</button>
+    </div>
+
+    <div class="border-t border-purple-900 pt-3">
+      <div class="text-purple-400 font-bold mb-2 text-sm">コード一覧</div>
+      <div id="codeList" class="text-xs space-y-2 text-gray-400"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const CODES = [
+  { name:'コナミ', seq:['↑','↑','↓','↓','←','→','←','→','B','A'], color:'#a855f7', emoji:'🎮', msg:'30機ゲット！コナミコード成功！' },
+  { name:'イドコナミ', seq:['↓','↓','↑','↑','→','←','→','←','B','A'], color:'#06b6d4', emoji:'🌀', msg:'逆コナミ発動！秘技解禁！' },
+  { name:'ファイターズ', seq:['←','→','←','→','B','A','START'], color:'#f59e0b', emoji:'🥊', msg:'ファイターコード！無敵モード！' },
+  { name:'スピード', seq:['→','→','→','→','→','→','→','→'], color:'#10b981', emoji:'⚡', msg:'超高速！全速力コード発動！' },
+  { name:'ファイナル', seq:['↑','↓','←','→','↑','↓','←','→','B','A'], color:'#ef4444', emoji:'🔥', msg:'ファイナルコード！最終奥義！' },
+  { name:'ULTRA', seq:['↑','↑','↑','↓','↓','↓','←','←','→','→','B','A','START'], color:'#fbbf24', emoji:'✨', msg:'ULTRAコード！神モード突入！！！' },
+];
+
+const KEY_MAP = {
+  ArrowUp:'↑', ArrowDown:'↓', ArrowLeft:'←', ArrowRight:'→',
+  z:'B', Z:'B', x:'A', X:'A', Enter:'START'
+};
+
+let currentCode = 0, currentProgress = 0, mode = 'normal';
+let timerRunning = false, timerStart = null, timerLimit = 5, timerRafId = null;
+let scores = JSON.parse(localStorage.getItem('konamiScores') || '{}');
+
+function getSeq() { return CODES[currentCode].seq; }
+
+function saveScores() { localStorage.setItem('konamiScores', JSON.stringify(scores)); }
+
+function renderScores() {
+  const tbody = document.getElementById('scoreTbody');
+  tbody.innerHTML = '';
+  CODES.forEach((c, i) => {
+    const s = scores[i] || {count:0, best:null};
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${c.emoji} ${c.name}</td><td class="text-center text-green-400">${s.count}</td><td class="text-center text-yellow-400">${s.best !== null ? s.best.toFixed(2) : '-'}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderCodeList() {
+  const el = document.getElementById('codeList');
+  el.innerHTML = CODES.map((c,i)=>`<div><span style="color:${c.color}">${c.emoji} ${c.name}:</span> ${c.seq.join(' ')}</div>`).join('');
+}
+
+function renderSequence() {
+  const seq = getSeq();
+  const el = document.getElementById('keySequenceDisplay');
+  el.innerHTML = seq.map((k,i)=>`<span class="key-display">${k}</span>`).join('');
+}
+
+function renderProgress() {
+  const seq = getSeq();
+  const el = document.getElementById('progressDisplay');
+  el.innerHTML = seq.map((k,i)=>{
+    let cls = 'key-display';
+    if (i < currentProgress) cls += ' key-done';
+    else if (i === currentProgress) cls += ' key-active';
+    return `<span class="${cls}" style="font-size:14px">${k}</span>`;
+  }).join('');
+}
+
+function setMessage(msg, color='#a855f7') {
+  const el = document.getElementById('messageArea');
+  el.innerHTML = `<span style="color:${color}">${msg}</span>`;
+}
+
+function launchConfetti(count=60) {
+  const emojis = ['🎉','✨','🎊','⭐','💥','🌟','🎮','🏆'];
+  for (let i=0; i<count; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti';
+    el.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+    el.style.left = Math.random()*100+'vw';
+    el.style.animationDuration = (1+Math.random()*2)+'s';
+    el.style.animationDelay = Math.random()*0.5+'s';
+    document.body.appendChild(el);
+    el.addEventListener('animationend', ()=>el.remove());
+  }
+}
+
+function flashOverlay(color) {
+  const ov = document.getElementById('overlay');
+  ov.style.background = color;
+  ov.style.opacity = '0.3';
+  setTimeout(()=>{ ov.style.opacity='0'; }, 500);
+}
+
+function onSuccess() {
+  const elapsed = timerRunning && timerStart ? (Date.now()-timerStart)/1000 : null;
+  const code = CODES[currentCode];
+  if (!scores[currentCode]) scores[currentCode]={count:0,best:null};
+  scores[currentCode].count++;
+  if (elapsed !== null && (scores[currentCode].best===null || elapsed < scores[currentCode].best)) {
+    scores[currentCode].best = elapsed;
+  }
+  saveScores();
+  renderScores();
+  launchConfetti(80);
+  flashOverlay(code.color);
+  setMessage(`${code.emoji} ${code.msg}${elapsed ? ` (${elapsed.toFixed(2)}s)` : ''}`, code.color);
+  stopTimer();
+  setTimeout(()=>{ currentProgress=0; renderProgress(); setMessage('キーボードでコードを入力してください'); }, 3000);
+}
+
+function onWrong() {
+  flashOverlay('#ef4444');
+  setMessage('❌ ミス！最初からやり直し', '#ef4444');
+  currentProgress = 0;
+  renderProgress();
+  stopTimer();
+  setTimeout(()=>{ setMessage('キーボードでコードを入力してください'); }, 1200);
+}
+
+let timerEl, timerBarEl;
+function startTimer() {
+  if (mode !== 'timer') return;
+  stopTimer();
+  timerRunning = true;
+  timerStart = Date.now();
+  timerEl = document.getElementById('timerDisplay');
+  timerBarEl = document.getElementById('timerBar');
+  function tick() {
+    const elapsed = (Date.now()-timerStart)/1000;
+    const remaining = Math.max(0, timerLimit - elapsed);
+    timerEl.textContent = remaining.toFixed(1)+'s';
+    timerBarEl.style.width = (remaining/timerLimit*100)+'%';
+    if (remaining <= 0) { onWrong(); return; }
+    timerRafId = requestAnimationFrame(tick);
+  }
+  timerRafId = requestAnimationFrame(tick);
+}
+
+function stopTimer() {
+  timerRunning = false;
+  timerStart = null;
+  if (timerRafId) cancelAnimationFrame(timerRafId);
+}
+
+document.addEventListener('keydown', e => {
+  const key = KEY_MAP[e.key];
+  if (!key) return;
+  e.preventDefault();
+  const seq = getSeq();
+  if (currentProgress === 0) startTimer();
+  if (seq[currentProgress] === key) {
+    currentProgress++;
+    if (currentProgress >= seq.length) onSuccess();
+    else { renderProgress(); setMessage(`${currentProgress}/${seq.length} 入力中...`, CODES[currentCode].color); }
+  } else {
+    onWrong();
+  }
+});
+
+document.getElementById('codeSelect').addEventListener('change', e => {
+  currentCode = parseInt(e.target.value);
+  currentProgress = 0;
+  stopTimer();
+  renderSequence();
+  renderProgress();
+  setMessage('キーボードでコードを入力してください');
+});
+
+document.getElementById('modeNormal').addEventListener('click', () => {
+  mode='normal';
+  document.getElementById('modeNormal').className='px-3 py-1 rounded bg-purple-700 text-white text-sm';
+  document.getElementById('modeTimer').className='px-3 py-1 rounded bg-gray-700 text-white text-sm';
+  document.getElementById('timerArea').classList.add('hidden');
+  stopTimer();
+});
+document.getElementById('modeTimer').addEventListener('click', () => {
+  mode='timer';
+  document.getElementById('modeTimer').className='px-3 py-1 rounded bg-yellow-700 text-white text-sm';
+  document.getElementById('modeNormal').className='px-3 py-1 rounded bg-gray-700 text-white text-sm';
+  document.getElementById('timerArea').classList.remove('hidden');
+  currentProgress=0; renderProgress();
+});
+
+document.getElementById('resetScoreBtn').addEventListener('click', () => {
+  scores={};
+  saveScores();
+  renderScores();
+});
+
+renderSequence();
+renderProgress();
+renderScores();
+renderCodeList();
+</script>
+</body>
+</html>
